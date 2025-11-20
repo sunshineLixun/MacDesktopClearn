@@ -1,0 +1,72 @@
+name: Release Build
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Build app
+        run: |
+          cd ScreenClear
+          xcodebuild -scheme ScreenClear \
+            -configuration Release \
+            -archivePath ./build/ScreenClear.xcarchive \
+            archive
+
+          xcodebuild -exportArchive \
+            -archivePath ./build/ScreenClear.xcarchive \
+            -exportPath ./build \
+            -exportOptionsPlist ExportOptions.plist
+
+      - name: Create ZIP
+        run: |
+          cd ScreenClear/build
+          zip -r ScreenClear.zip ScreenClear.app
+
+      - name: Calculate SHA256
+        id: sha
+        run: |
+          cd ScreenClear/build
+          SHA256=$(shasum -a 256 ScreenClear.zip | awk '{print $1}')
+          echo "sha256=$SHA256" >> $GITHUB_OUTPUT
+          echo "SHA256: $SHA256"
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: ScreenClear/build/ScreenClear.zip
+          body: |
+            ## Installation
+
+            ### Using Homebrew (Recommended)
+            ```bash
+            brew tap sunshineLixun/tap
+            brew install --cask screen-clear
+            ```
+
+            ### Manual Installation
+            1. Download `ScreenClear.zip`
+            2. Unzip and move `ScreenClear.app` to `/Applications`
+            3. Open the app and grant necessary permissions
+
+            ## SHA256 Checksum
+            ```
+            ${{ steps.sha.outputs.sha256 }}
+            ```
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
